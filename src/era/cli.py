@@ -8,6 +8,7 @@ Exit codes
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
@@ -15,6 +16,17 @@ from era import __version__
 from era.ingest.base import ParseError
 from era.pipeline import analyse_file, analyse_text
 from era.report.render import render
+
+
+def _force_utf8_stdio() -> None:
+    """Make stdout/stderr UTF-8 so non-ASCII reports never crash a legacy
+    Windows console (cp1252/cp936). No-op where already UTF-8 or unsupported."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            # Detached/closed stream or an encoding that cannot be changed.
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(encoding="utf-8", errors="replace")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -102,6 +114,7 @@ def _cmd_doctor() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _force_utf8_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.cmd in ("analyse", "analyze"):
