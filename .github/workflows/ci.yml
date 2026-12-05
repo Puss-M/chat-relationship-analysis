@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,api]"
+
+      - name: Lint
+        run: ruff check src eval tests
+
+      - name: Type check
+        run: mypy src/era --ignore-missing-imports
+        continue-on-error: true
+
+      - name: Unit tests
+        run: pytest -q --cov=src/era --cov-report=term-missing
+
+      - name: CLI smoke test
+        run: era doctor
+
+  benchmark:
+    name: benchmark
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Regenerate labeled dataset
+        run: python eval/datasets/_generate.py
+      - name: Run real system evaluation
+        run: python -m eval.harness --predictor era.build:predict_chat --dataset eval/datasets/labeled.jsonl --out eval/reports
+      - name: Run baselines
+        run: |
+          python -m eval.harness --baseline majority --dataset eval/datasets/labeled.jsonl --out eval/reports
+          python -m eval.harness --baseline random --dataset eval/datasets/labeled.jsonl --out eval/reports
+          python -m eval.harness --baseline keyword --dataset eval/datasets/labeled.jsonl --out eval/reports
+      - name: Build leaderboard
+        run: python -m eval.leaderboard
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report
+          path: eval/reports/
+          if-no-files-found: warn

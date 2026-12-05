@@ -1,0 +1,120 @@
+"""Command-line interface: ``era analyse FILE`` / ``era formats`` / ``era bench``.
+
+Exit codes
+----------
+0 success, 1 handled error (bad input / parse failure), 2 usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from era import __version__
+from era.ingest.base import ParseError
+from era.pipeline import analyse_file, analyse_text
+from era.report.render import render
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="era",
+        description="Evidence-grounded relationship assessment for 1:1 chat exports.",
+    )
+    p.add_argument("--version", action="version", version=f"era {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    an = sub.add_parser("analyse", aliases=["analyze"], help="Analyse a chat export file")
+    an.add_argument("path", help="Path to the chat export (.txt)")
+    an.add_argument("-f", "--format", dest="fmt", default=None,
+                    help="Force parser format (wechat/qq/whatsapp/generic); default auto")
+    an.add_argument("-o", "--output", default=None, help="Write report to this file")
+    an.add_argument("--report", default="markdown", choices=["markdown", "md", "text", "json"],
+                    help="Report format (default: markdown)")
+    an.add_argument("--json", action="store_true", help="Shortcut for --report json")
+
+    sub.add_parser("formats", help="List supported import formats")
+    sub.add_parser("doctor", help="Check environment and run a self-test")
+
+    st = sub.add_parser("stdin", help="Read transcript from stdin")
+    st.add_argument("-f", "--format", dest="fmt", default=None)
+    st.add_argument("--report", default="text", choices=["markdown", "md", "text", "json"])
+    return p
+
+
+def _cmd_analyse(args: argparse.Namespace) -> int:
+    path = Path(args.path)
+    if not path.exists():
+        print(f"error: file not found: {path}", file=sys.stderr)
+        return 1
+    try:
+        assessment = analyse_file(str(path), fmt=args.fmt)
+    except ParseError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    fmt = "json" if args.json else args.report
+    out = render(assessment, fmt)
+    if args.output:
+        Path(args.output).write_text(out, encoding="utf-8")
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        print(out)
+    return 0
+
+
+def _cmd_formats() -> int:
+    from era.ingest.registry import load_default_parsers
+
+    load_default_parsers()
+    from era.ingest.base import available
+
+    for fmt, desc in available().items():
+        print(f"{fmt:<12} {desc}")
+    return 0
+
+
+def _cmd_stdin(args: argparse.Namespace) -> int:
+    text = sys.stdin.read()
+    try:
+        assessment = analyse_text(text, fmt=args.fmt, source="<stdin>")
+    except ParseError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(render(assessment, args.report))
+    return 0
+
+
+def _cmd_doctor() -> int:
+    from era.pipeline import analyse_text
+
+    sample = (
+        "2026-01-01 10:00:00 甲\n你好\n\n2026-01-01 10:01:00 我\n你好呀\n\n"
+        "2026-01-01 10:02:00 甲\n今天一起吃饭吗\n\n2026-01-01 10:03:00 我\n好啊\n"
+    )
+    try:
+        a = analyse_text(sample, source="<selftest>")
+    except Exception as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    print(f"OK  version={__version__}  label={a.label.value}  conf={a.overall_confidence:.0%}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.cmd in ("analyse", "analyze"):
+        return _cmd_analyse(args)
+    if args.cmd == "formats":
+        return _cmd_formats()
+    if args.cmd == "stdin":
+        return _cmd_stdin(args)
+    if args.cmd == "doctor":
+        return _cmd_doctor()
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

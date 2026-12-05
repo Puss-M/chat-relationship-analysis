@@ -11,6 +11,24 @@ Use this skill to assess a single relationship from exported chat files without 
 
 Read [references/framework.md](references/framework.md) when you need the label definitions, scorecard anchors, theory mapping, or output template.
 
+## Deterministic implementation (preferred)
+
+This skill now ships a full, testable implementation in `src/era/`. Prefer it over
+free-form reasoning — it is deterministic, cites evidence per score, and is
+covered by a benchmark:
+
+```bash
+pip install -e ".[dev,api]"
+era analyse path/to/chat.txt              # CLI, markdown report
+python -c "from era.pipeline import analyse_file; print(analyse_file('chat.txt').to_json())"
+uvicorn era.api.app:app --port 8000       # HTTP API; web/index.html calls it
+```
+
+The Python system produces the same taxonomy and contract described below
+(one main label + ≤2 modifiers, five-dimension scorecard, Sternberg + social
+exchange mapping, per-claim evidence). Use the prose rules here when explaining
+*why* an assessment reads the way it does, or when no Python runtime is available.
+
 ## Supported Inputs
 
 Prefer these input forms:

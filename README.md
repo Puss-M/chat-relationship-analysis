@@ -1,38 +1,185 @@
-# Chat Relationship Analysis
+# Chat Relationship Analysis (ERA)
 
+[![CI](https://github.com/Puss-M/chat-relationship-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/Puss-M/chat-relationship-analysis/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Ruff](https://img.shields.io/badge/code%20style-ruff-000000)](https://github.com/astral-sh/ruff)
 
-A Codex / agent skill that reads an exported one-to-one chat transcript and produces an **evidence-based relationship assessment** — no generic dating advice, no vibing off a single vivid line.
+**Evidence-grounded relationship assessment for exported 1:1 chat transcripts.**
 
-## What it does
+ERA turns a raw WeChat / QQ / WhatsApp / generic chat export into a structured,
+auditable relationship assessment: a fixed label, a five-dimension scorecard, a
+theory mapping (Sternberg + social exchange), and quote-level evidence for every
+claim — with a **reproducible benchmark** to prove it works.
 
-Given a single-contact chat file (`reports/chat_<name>.txt` or a merged transcript from `wechat-backup`), the skill:
+> This started as a prompt-only agent *skill*. It is now a deterministic,
+> testable analysis system with an optional LLM layer — engineered to be
+> evaluated, not vibed.
 
-1. Extracts **repeated evidence clusters** — initiative & follow-up, emotional disclosure, invitations, real-world progression, exclusivity framing, task exchange, distancing language
-2. Scores five fixed dimensions into a scorecard (anchors defined in [`references/framework.md`](references/framework.md))
-3. Assigns exactly one **main label** plus up to two modifiers
-4. Maps the evidence onto theory:
-   - **Sternberg's triangular theory** — intimacy / passion / commitment
-   - **Social exchange theory** — reciprocity, asymmetry, extraction risk
-5. Outputs a short verdict first, then the full report with quoted excerpts for every claim
+---
 
-Key design constraints: friendliness is not romantic escalation, one-sided effort is surfaced explicitly, and every conclusion must trace back to lines in the file.
+## Why this is not "just a prompt"
 
-## Install
+| Concern | Naive prompt skill | ERA |
+| --- | --- | --- |
+| Parsing | Model eyeballs the file | Deterministic parsers, 4 formats, auto-detect, honest skip ratio |
+| Features | Implicit | 43 named features (initiative, reciprocity, boundary, exchange, temporal) |
+| Scoring | Free-form | Calibrated 0–5 rubric with bucketing + per-dimension confidence |
+| Labels | Drifts | Closed enum + documented decision tree (`scoring/rules.py`) |
+| Evidence | "trust me" | Every score cites turns; evidence attached per dimension |
+| Reproducibility | Temperature-dependent | Core is pure & deterministic — benchmark reruns identically |
+| Evaluation | ❌ | Labeled examples, macro-F1 / kappa / MAE / bootstrap CI, baselines |
+| Interfaces | Chat only | CLI, FastAPI, static web demo, Python API |
+
+## Quick start
 
 ```bash
-# Codex CLI
-git clone https://github.com/Puss-M/chat-relationship-analysis ~/.codex/skills/chat-relationship-analysis
+git clone https://github.com/Puss-M/chat-relationship-analysis
+cd chat-relationship-analysis
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e ".[dev,api]"
 ```
 
-Claude Code / other markdown-driven agents: copy `SKILL.md` into your skills or instructions directory. An `agents/openai.yaml` descriptor is included for clients that load interface metadata.
+```bash
+# CLI
+era analyse tests/fixtures/sample_wechat_learning.txt
 
-## Use
+# Python
+python -c "from era.pipeline import analyse_file; \
+print(analyse_file('tests/fixtures/sample_wechat_learning.txt').to_json())"
 
+# HTTP API
+uvicorn era.api.app:app --reload --port 8000
+# then open web/index.html (append ?api=http://127.0.0.1:8000 if needed)
 ```
-Use $chat-relationship-analysis to analyze reports/chat_*.txt
+
+## What you get
+
+An `Assessment` artifact (JSON-serialisable, diffable in golden tests):
+
+- **verdict** — one-sentence read
+- **label** — exactly one of `学习搭子 / 高信任朋友 / 礼貌合作 / 单向情绪承接 / 模糊暧昧 / 明显推进`
+- **modifiers** — up to two (`高欣赏 / 现实接触增多 / 资源交换双向 / 轻度失衡 / 情绪依赖迹象`)
+- **scorecard** — five 0–5 dimensions, each with confidence, rationale, and evidence
+- **theory** — intimacy / passion / commitment + reciprocity / asymmetry / extraction risk
+- **evidence** — timestamped, speaker-tagged quotes with a *why it matters*
+
+```text
+速判: 这段关系当前更像高信任的学习搭子，而不是已进入明确恋爱推进。
+标签: 学习搭子 [高欣赏]        置信度: 74%
+三角: 亲密3 激情1 承诺1
+交换: 互惠3 不对称2 索取风险1
+双向主动性 3/5 ███·· (68%)
+情绪支持对等度 3/5 ███·· (61%)
+现实推进度 3/5 ███·· (72%)
+边界跨越度 2/5 ██··· (80%)
+交换失衡风险 1/5 █···· (66%)
 ```
+
+## Architecture
+
+```text
+            ┌─────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
+ raw text → │  ingest     │ → │  features    │ → │  scoring     │ → │  Assessment  │
+            │ 4 parsers   │   │ 43 signals   │   │ rubric+rules │   │ (the artifact)│
+            └─────────────┘   └──────────────┘   └──────────────┘   └──────┬───────┘
+                                                                           │
+                                      ┌────────────────────────────────────┼─────────────────┐
+                                      ▼                                    ▼                 ▼
+                              ┌──────────────┐                    ┌──────────────┐   ┌───────────┐
+                              │ LLM layer    │  (optional,        │ report render│   │ eval      │
+                              │ constrained  │   auditable)       │ md/text/json │   │ benchmark │
+                              └──────────────┘                    └──────────────┘   └───────────┘
+```
+
+The **deterministic core** (`ingest → features → scoring → Assessment`) is pure
+and side-effect free. The LLM layer and report renderer are *additive*: they
+never change the core, which is what makes the benchmark trustworthy.
+
+See [`docs/architecture.md`](docs/architecture.md) and
+[`docs/methodology.md`](docs/methodology.md).
+
+## Benchmark
+
+```bash
+python eval/datasets/_generate.py          # deterministic, seeded
+python -m eval.harness --predictor era.build:predict_chat \
+    --dataset eval/datasets/labeled.jsonl --out eval/reports
+python -m eval.leaderboard                  # ranks every report in eval/reports/
+```
+
+Current leaderboard (42 synthetic examples, 6 balanced classes):
+
+| system | accuracy | macro-F1 | Cohen κ |
+| --- | ---: | ---: | ---: |
+| `baseline:keyword` (shared-source, see below) | 0.833 | 0.819 | 0.800 |
+| **`era` deterministic pipeline** | **0.524** | **0.474** | **0.429** |
+| `baseline:random` | 0.190 | 0.180 | 0.029 |
+| `baseline:majority` | 0.167 | 0.048 | 0.000 |
+
+**Read this honestly.** The dataset is synthetic and template-generated, and the
+`keyword` baseline reads the *same* lexicon the generator uses, so it has a
+shared-source advantage — it measures separability, not skill. The deterministic
+pipeline sits well above chance (macro-F1 0.47 vs 0.17 random) and its scorecard
+MAE already matches the keyword baseline, but it does not beat the leaked
+baseline here. The right next step is a human-labeled held-out set; the harness
+and baselines exist precisely so that swap is a one-line change. Full detail and
+caveats: [`eval/README.md`](eval/README.md) and
+[`eval/reports/LEADERBOARD.md`](eval/reports/LEADERBOARD.md).
+
+## Optional LLM layer
+
+The LLM can add a qualitative narrative and, under a confidence gate, override
+the label — always recorded as a caveat, never silently. It uses only the
+stdlib (`urllib`) so there is no vendor SDK lock-in:
+
+```bash
+export ERA_LLM_PROVIDER=openai           # or anthropic
+export ERA_LLM_API_KEY=...
+export ERA_LLM_MODEL=gpt-4o-mini
+```
+
+Without configuration the layer is a no-op and the deterministic result is
+returned untouched. All tests run with a `FakeLLM` — zero network.
+
+## Project layout
+
+```text
+src/era/
+  schema.py        # the data contract (Assessment, Chat, Score, …)
+  config.py        # shared lexicons, thresholds, feature keys
+  pipeline.py      # parse → extract → score → assess
+  ingest/          # wechat / qq / whatsapp / generic parsers
+  features/        # structural, initiative, affect, boundary, exchange, temporal
+  scoring/         # bucketing, dimension functions, label rules, assembly
+  report/          # markdown / text / json renderers
+  llm/             # optional qualitative layer (stdlib providers + fake)
+  api/             # FastAPI service
+  cli.py           # `era` command
+eval/              # dataset, metrics, harness, baselines, reports
+web/index.html     # static demo (no build step)
+tests/             # unit + contract tests, fixtures
+docs/              # architecture, methodology, contributing
+```
+
+## Development
+
+```bash
+ruff check src eval tests
+mypy src/era
+pytest -q --cov=src/era
+```
+
+CI runs lint + tests on Python 3.10–3.12 across Ubuntu & Windows, then regenerates
+the dataset and runs the benchmark.
+
+## Using it as an agent skill
+
+The original prompt-only skill is preserved in [`SKILL.md`](SKILL.md) and
+[`references/framework.md`](references/framework.md). The Python system is the
+authoritative implementation; the skill file now documents the same taxonomy so
+an agent can drive ERA or reason in its vocabulary.
 
 ## License
 
-[MIT](LICENSE)
+MIT. See [LICENSE](LICENSE).
