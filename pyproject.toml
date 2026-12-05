@@ -46,6 +46,7 @@ packages = ["src/era"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
+pythonpath = [".", "src"]
 markers = ["slow: long-running tests"]
 
 [tool.ruff]
