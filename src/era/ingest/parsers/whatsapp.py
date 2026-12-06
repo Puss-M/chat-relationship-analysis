@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import ClassVar
 
 from era.ingest.base import ParseError, build_report
 from era.schema import Chat, Message, Speaker
@@ -66,8 +67,8 @@ def _parse_ts(raw: str) -> datetime | None:
 class WhatsAppParser:
     """Parser for WhatsApp one-message-per-line exports."""
 
-    fmt = "whatsapp"
-    description = "WhatsApp export: '[M/D/YYYY, h:mm:ss AM/PM] Name: text'"
+    fmt: ClassVar[str] = "whatsapp"
+    description: ClassVar[str] = "WhatsApp export: '[M/D/YYYY, h:mm:ss AM/PM] Name: text'"
 
     def sniff(self, text: str) -> float:
         matches = sum(1 for line in text.splitlines() if _LINE_RE.match(line.strip()))

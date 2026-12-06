@@ -131,16 +131,34 @@ caveats: [`eval/README.md`](eval/README.md) and
 
 The LLM can add a qualitative narrative and, under a confidence gate, override
 the label — always recorded as a caveat, never silently. It uses only the
-stdlib (`urllib`) so there is no vendor SDK lock-in:
+stdlib (`urllib`) so there is no vendor SDK lock-in.
+
+Reach it from the CLI with `--llm`:
 
 ```bash
 export ERA_LLM_PROVIDER=openai           # or anthropic
 export ERA_LLM_API_KEY=...
 export ERA_LLM_MODEL=gpt-4o-mini
+era analyse chat.txt --llm
 ```
 
-Without configuration the layer is a no-op and the deterministic result is
-returned untouched. All tests run with a `FakeLLM` — zero network.
+Without configuration the layer is a no-op: `era analyse --llm` prints a note
+and returns the deterministic result, and `llm status: skipped` is written to
+stderr so nothing is silently swallowed. All tests run with a `FakeLLM` — zero
+network.
+
+## Privacy
+
+This tool reads private conversations, so be explicit about where the text goes:
+
+- **Default (`era analyse`, no `--llm`): nothing leaves your machine.** Parsing,
+  scoring and report rendering are local and offline.
+- **With `--llm`: the transcript text is sent to the configured provider**
+  (`api.openai.com` / `api.anthropic.com`, or your `ERA_LLM_BASE_URL`). That is
+  a full upload of the conversation, not a summary. The CLI warns on stderr when
+  the layer is active.
+- Only run `--llm` on conversations you are entitled to upload, and check your
+  provider's data-retention terms. If in doubt, do not use the flag.
 
 ## Project layout
 

@@ -484,6 +484,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", default="eval/reports/", help="directory for report files")
     parser.add_argument("--limit", type=int, default=None, help="evaluate only the first N rows")
     parser.add_argument("--name", default=None, help="display name for the report")
+    parser.add_argument(
+        "--min-macro-f1",
+        type=float,
+        default=None,
+        metavar="X",
+        help=(
+            "exit non-zero if macro-F1 is below X. Without this the harness prints a "
+            "score and always exits 0, so a regression cannot fail CI."
+        ),
+    )
     args = parser.parse_args(argv)
 
     if args.predictor and args.baseline:
@@ -512,6 +522,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(report.to_markdown())
     print(f"\nwrote {md_path}")
     print(f"wrote {json_path}")
+
+    if args.min_macro_f1 is not None:
+        score = report.macro_f1
+        if metrics.is_nan(score):
+            print(
+                f"FAIL: macro-F1 is NaN, cannot satisfy --min-macro-f1 {args.min_macro_f1}",
+                file=sys.stderr,
+            )
+            return 1
+        if score < args.min_macro_f1:
+            print(
+                f"FAIL: macro-F1 {score:.3f} < required {args.min_macro_f1:.3f}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"OK: macro-F1 {score:.3f} >= required {args.min_macro_f1:.3f}")
     return 0
 
 

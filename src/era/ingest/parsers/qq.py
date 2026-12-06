@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from typing import ClassVar
 
 from era.ingest.base import ParseError, build_report
 from era.schema import Chat, Message, Speaker
@@ -66,8 +67,8 @@ def _resolve_speakers(names: list[str]) -> dict[str, Speaker]:
 class QQParser:
     """Parser for QQ exports with a banner, date headers, and HH:MM message lines."""
 
-    fmt = "qq"
-    description = "QQ export: '=== 聊天记录 ===', '时间:'/bare date headers, 'HH:MM Name: text'"
+    fmt: ClassVar[str] = "qq"
+    description: ClassVar[str] = "QQ export: '=== 聊天记录 ===', '时间:'/bare date headers, 'HH:MM Name: text'"
 
     def sniff(self, text: str) -> float:
         lines = [line.strip() for line in text.splitlines()]

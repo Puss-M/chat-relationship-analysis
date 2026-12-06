@@ -163,10 +163,16 @@ How to read this:
   *"the dataset is too lexically easy"*, and the fix is a held-out human set —
   not suppressing the baseline.
 * **MAE is comparable across systems** because it measures distance to the
-  human scorecard, not agreement with a class. The real system already tracks
-  the scorecard about as well as the keyword baseline (1.32 vs 1.34) while
-  losing on labels — i.e. its dimensions are roughly right and its label
-  decision is the weak link.
+  human scorecard, not agreement with a class. Read the whole column, not one
+  comparison: the real system scores MAE **1.324**, the keyword baseline 1.34,
+  but the *majority* baseline — which emits a constant scorecard and learns
+  nothing — scores **1.295**, i.e. lower (better) than the real system. Comparing
+  only against the keyword baseline (1.34) and calling 1.324 "matching" hides
+  the comparison that matters. The honest statement is: *the real system's
+  scorecard does not yet beat a constant predictor*, so its dimensions are not
+  demonstrably informative and the label decision is not the only weak link.
+  At n=42 the MAE gap (1.324 vs 1.295, ≈0.03) is also well inside the noise, so
+  the supportable claim is only "not better than constant", not "worse".
 * **CIs matter at n=42.** The real system's macro-F1 CI is roughly ±0.11. A
   difference smaller than that between two systems is not evidence.
 * **Accuracy alone is the wrong leaderboard.** Labels are balanced here, so

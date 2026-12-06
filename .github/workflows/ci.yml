@@ -41,8 +41,10 @@ jobs:
         run: ruff check src eval tests
 
       - name: Type check
+        # Blocking. This was `continue-on-error: true` while three type errors
+        # sat unfixed, which made the gate decorative: the badge said "type
+        # checked" and the check could not fail. Keep it blocking.
         run: mypy src/era --ignore-missing-imports
-        continue-on-error: true
 
       - name: Unit tests
         run: pytest -q --cov=src/era --cov-report=term-missing
@@ -70,7 +72,13 @@ jobs:
       - name: Regenerate labeled dataset
         run: python eval/datasets/_generate.py
       - name: Run real system evaluation
-        run: python -m eval.harness --predictor era.build:predict_chat --dataset eval/datasets/labeled.jsonl --out eval/reports
+        # This is the gate that makes the benchmark meaningful. The threshold is
+        # a *regression* floor, not a claim of quality: on the shipped synthetic
+        # dataset the system scores macro-F1 0.474 while the keyword baseline
+        # scores 0.819, so 0.44 only stops a further collapse. Raising it to a
+        # number the system does not yet beat would either block every PR or
+        # force the test set to be tuned against — see eval/README.md.
+        run: python -m eval.harness --predictor era.build:predict_chat --dataset eval/datasets/labeled.jsonl --out eval/reports --min-macro-f1 0.44
       - name: Run baselines
         run: |
           python -m eval.harness --baseline majority --dataset eval/datasets/labeled.jsonl --out eval/reports

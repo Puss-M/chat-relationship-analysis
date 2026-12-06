@@ -11,11 +11,15 @@ import argparse
 import contextlib
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from era import __version__
 from era.ingest.base import ParseError
 from era.pipeline import analyse_file, analyse_text
 from era.report.render import render
+
+if TYPE_CHECKING:
+    from era.schema import Assessment
 
 
 def _force_utf8_stdio() -> None:
@@ -45,6 +49,15 @@ def _build_parser() -> argparse.ArgumentParser:
     an.add_argument("--report", default="markdown", choices=["markdown", "md", "text", "json"],
                     help="Report format (default: markdown)")
     an.add_argument("--json", action="store_true", help="Shortcut for --report json")
+    an.add_argument(
+        "--llm",
+        action="store_true",
+        help=(
+            "Add the optional LLM narration/override pass (needs ERA_LLM_PROVIDER and "
+            "ERA_LLM_API_KEY). WARNING: sends the transcript text to the configured "
+            "provider; only use on data you are allowed to upload."
+        ),
+    )
 
     sub.add_parser("formats", help="List supported import formats")
     sub.add_parser("doctor", help="Check environment and run a self-test")
@@ -61,7 +74,10 @@ def _cmd_analyse(args: argparse.Namespace) -> int:
         print(f"error: file not found: {path}", file=sys.stderr)
         return 1
     try:
-        assessment = analyse_file(str(path), fmt=args.fmt)
+        if getattr(args, "llm", False):
+            assessment = _analyse_with_llm(str(path), fmt=args.fmt)
+        else:
+            assessment = analyse_file(str(path), fmt=args.fmt)
     except ParseError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -73,6 +89,30 @@ def _cmd_analyse(args: argparse.Namespace) -> int:
     else:
         print(out)
     return 0
+
+
+def _analyse_with_llm(path: str, *, fmt: str | None) -> Assessment:
+    """Run the deterministic pipeline, then the optional LLM pass.
+
+    Unconfigured is not an error: ``from_env()`` returns ``None``, the
+    enrichment pass is skipped, and the user gets the deterministic result. The
+    metadata status is printed to stderr so the user can see that nothing was
+    silently overridden.
+    """
+    from era.llm import analyse_with_llm
+    from era.llm.providers import from_env
+
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    client = from_env()
+    if client is None:
+        print(
+            "note: --llm given but ERA_LLM_PROVIDER/ERA_LLM_API_KEY are unset; "
+            "returning the deterministic assessment.",
+            file=sys.stderr,
+        )
+    assessment, meta = analyse_with_llm(text, client, fmt=fmt)
+    print(f"llm status: {meta.get('status', 'unknown')}", file=sys.stderr)
+    return assessment
 
 
 def _cmd_formats() -> int:

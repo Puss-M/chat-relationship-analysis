@@ -27,9 +27,20 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import ClassVar, TypedDict
 
 from era.ingest.base import ParseError, build_report
 from era.schema import Chat, Message, Speaker
+
+
+class _Block(TypedDict):
+    """One message under construction, before speaker resolution."""
+
+    ts: datetime | None
+    name: str
+    parts: list[str]
+    line: int
+
 
 _HEADER_RE = re.compile(
     r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})[ \t]+(?P<name>[^\s|:]+)\s*$"
@@ -60,8 +71,8 @@ def _resolve_speakers(names: list[str]) -> dict[str, Speaker]:
 class WeChatParser:
     """Parser for WeChat Windows desktop exports."""
 
-    fmt = "wechat"
-    description = "WeChat Windows export: 'YYYY-MM-DD HH:MM:SS Name' header then body"
+    fmt: ClassVar[str] = "wechat"
+    description: ClassVar[str] = "WeChat Windows export: 'YYYY-MM-DD HH:MM:SS Name' header then body"
 
     def sniff(self, text: str) -> float:
         headers = sum(1 for line in text.splitlines() if _HEADER_RE.match(line))
@@ -72,8 +83,8 @@ class WeChatParser:
     def parse(self, text: str, *, source: str = "<memory>") -> Chat:
         lines = text.splitlines()
         order: list[str] = []
-        blocks: list[dict[str, object]] = []
-        current: dict[str, object] | None = None
+        blocks: list[_Block] = []
+        current: _Block | None = None
 
         def flush() -> None:
             nonlocal current
@@ -110,18 +121,17 @@ class WeChatParser:
         mapping = _resolve_speakers(order)
         messages: list[Message] = []
         for block in blocks:
-            body = "\n".join(block["parts"])  # type: ignore[arg-type]
-            body = body.strip()
+            body = "\n".join(block["parts"]).strip()
             if not body:
                 continue
-            speaker = mapping.get(str(block["name"]), Speaker.UNKNOWN)
+            speaker = mapping.get(block["name"], Speaker.UNKNOWN)
             messages.append(
                 Message(
                     turn=len(messages),
-                    ts=block["ts"],  # type: ignore[arg-type]
+                    ts=block["ts"],
                     speaker=speaker,
                     text=body,
-                    source_line=block["line"],  # type: ignore[arg-type]
+                    source_line=block["line"],
                 )
             )
 

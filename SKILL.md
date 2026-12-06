@@ -99,6 +99,20 @@ For each important conclusion, include:
 
 If evidence conflicts, report the conflict and lower confidence. Do not flatten contradictory signals into a fake-clean story.
 
+## Privacy And Consent
+
+This skill processes private conversations. Before analysing:
+
+- Confirm the user is entitled to share this transcript (it is their own chat,
+  or they have the other party's consent).
+- Prefer the local deterministic path (`era analyse`, no `--llm`): nothing
+  leaves the machine.
+- `--llm` / any hosted model call uploads the **entire transcript** to a third
+  party. Say so explicitly before using it, and read back the provider's
+  data-retention terms. If the user has not agreed, do not upload.
+- Never paste a full transcript into a chat message that will be logged, and do
+  not send it to services the user has not named.
+
 ## When To Be Conservative
 
 Default to a conservative interpretation when:

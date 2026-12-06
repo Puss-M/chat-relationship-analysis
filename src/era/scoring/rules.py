@@ -127,10 +127,14 @@ def _select_modifiers(scores: Mapping[Dimension, int], hint: Mapping[str, Any]) 
     """Collect candidate modifiers in priority order, then cap at two."""
     risk = int(scores.get(Dimension.EXCHANGE_IMBALANCE_RISK, 0))
     praise = hint.get("praise")
-    try:
-        praise_high = float(praise) >= HIGH_ADMIRATION_PRAISE_THRESHOLD
-    except (TypeError, ValueError):
-        praise_high = False
+    # `hint` is untyped JSON, so `praise` may be absent, None, or a string. The
+    # guard has to reject non-numeric values before the conversion, because
+    # `float(None)` raises TypeError and a bare try/except leaves the type
+    # checker unable to see that the branch is narrowed.
+    praise_high = (
+        isinstance(praise, (int, float)) and not isinstance(praise, bool)
+        and float(praise) >= HIGH_ADMIRATION_PRAISE_THRESHOLD
+    )
     praise_high = praise_high or _hint_truthy(hint, "praise_high")
 
     active: dict[Modifier, bool] = {
