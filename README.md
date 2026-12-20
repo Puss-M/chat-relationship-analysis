@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Puss-M/chat-relationship-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/Puss-M/chat-relationship-analysis/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![No Claude](https://img.shields.io/badge/Custom%20license-No%20Claude-b42318.svg)](LICENSE)
 [![Ruff](https://img.shields.io/badge/code%20style-ruff-000000)](https://github.com/astral-sh/ruff)
 
 **Evidence-grounded relationship assessment for exported 1:1 chat transcripts.**
@@ -202,4 +202,4 @@ an agent can drive ERA or reason in its vocabulary.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[No Claude](LICENSE).

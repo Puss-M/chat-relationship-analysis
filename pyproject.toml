@@ -7,13 +7,13 @@ name = "era"
 version = "1.0.0"
 description = "Evidence-grounded relationship assessment for exported 1:1 chat transcripts: deterministic features, calibrated rubric, LLM qualitative layer, and a reproducible benchmark."
 readme = "README.md"
-license = { text = "MIT" }
+license = "LicenseRef-Puss-M-No-Claude-1.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Puss-M" }]
 keywords = ["relationship-analysis", "conversation-analytics", "nlp", "evaluation", "llm"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
